@@ -1,0 +1,66 @@
+name: Docker Publish
+
+on:
+  workflow_run:
+    workflows: ["CI Build and Docker Images"]
+    types:
+      - completed
+
+jobs:
+  docker:
+    if: ${{ github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' }}
+    runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        service:
+          - { dir: Eureka-Service, image: eureka-service }
+          - { dir: Caculatrice-Service, image: calculatrice-service }
+          - { dir: CalculStatistique-Service, image: calculstatistique-service }
+          - { dir: Gateway-Service, image: gateway-service }
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: "temurin"
+          cache: "maven"
+
+      - name: Build Maven JAR for ${{ matrix.service.dir }}
+        working-directory: ./${{ matrix.service.dir }}
+        run: mvn clean package -DskipTests
+
+      - name: Check Docker Hub credentials
+        id: check_creds
+        env:
+          DOCKER_USER: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKER_PASS: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          if [ -n "$DOCKER_USER" ] && [ -n "$DOCKER_PASS" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Docker Hub secrets not configured; skipping push."
+          fi
+
+      - name: Login Docker Hub
+        if: steps.check_creds.outputs.enabled == 'true'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and Push ${{ matrix.service.image }}
+        uses: docker/build-push-action@v6
+        with:
+          context: ./${{ matrix.service.dir }}
+          push: ${{ steps.check_creds.outputs.enabled == 'true' }}
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME || 'local' }}/${{ matrix.service.image }}:latest
+            ${{ secrets.DOCKERHUB_USERNAME || 'local' }}/${{ matrix.service.image }}:${{ github.event.workflow_run.head_sha }}
