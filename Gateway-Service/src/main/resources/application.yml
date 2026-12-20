@@ -1,0 +1,39 @@
+server:
+  port: 8181
+
+spring:
+  application:
+    name: Gateway-Service
+
+  cloud:
+    gateway:
+      server:
+        webflux:
+          discovery:
+            locator:
+              enabled: true
+              lower-case-service-id: true
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway
+  endpoint:
+    health:
+      show-details: always
+    gateway:
+      access: unrestricted
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    name: Gateway-Service
+    version: 0.0.1-SNAPSHOT
+    team: Master-FSS-DevOps
