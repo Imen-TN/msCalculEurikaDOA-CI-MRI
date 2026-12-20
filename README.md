@@ -1,4 +1,44 @@
 
+# Rapport des étapes réalisées
+
+**Étudiante** : Imen Bouchelliga (`Imen-TN`)  
+**Dépôt** : `Imen-TN/msCalculEurikaDOA-CI-MRI`
+
+## 1. Architecture microservices
+Quatre microservices Spring Boot / Spring Cloud (Java 17) :
+
+| Service | Dossier | Port | Rôle |
+| --- | --- | --- | --- |
+| `eureka-server` | `Eureka-Service` | `8761` | Serveur de découverte Eureka |
+| `calculatrice-service` | `Caculatrice-Service` | `8084` | API `/api/calcul/somme` (persistance MySQL `calculdb1`) |
+| `calculstatistique-service` | `CalculStatistique-Service` | `8083` | API `/api/stats/moyenne` (appel OpenFeign vers `calculatrice-service`) |
+| `gateway-service` | `Gateway-Service` | `8181` | Passerelle Spring Cloud Gateway + routes dynamiques Eureka |
+
+## 2. Build, Conteneurisation & Déploiement Docker
+- **Build Maven** : compilation des 4 microservices avec JDK 17 (`mvn clean package -DskipTests`) et génération des archives `.jar` dans `target/`.
+- **Dockerfiles** : création d'un `Dockerfile` dans chaque microservice (au même niveau que `pom.xml`) avec `FROM eclipse-temurin:17-jdk`, `WORKDIR /app`, `COPY target/*.jar app.jar`, `EXPOSE` (`8761`, `8084`, `8083`, `8181`) et `ENTRYPOINT ["java", "-jar", "app.jar"]`.
+- **Orchestration (`docker-compose.yml`)** : configuration à la racine des 7 conteneurs (`mysql` avec `healthcheck`, `eureka-server`, `calculatrice-service` avec `condition: service_healthy`, `calculstatistique-service`, `gateway-service`, `prometheus`, `grafana`) sur le réseau bridge `micro-net`, lancés via `docker compose up -d --build`.
+
+## 3. Monitoring & Observabilité (Actuator, Prometheus & Grafana)
+- Ajout de `spring-boot-starter-actuator` et `io.micrometer:micrometer-registry-prometheus` dans `Caculatrice-Service/pom.xml` et `CalculStatistique-Service/pom.xml`.
+- Exposition des endpoints `health,info,metrics,prometheus` et ajout des métadonnées `info.app.*` (`name`, `version`, `team`) dans `application.properties` (avec `createDatabaseIfNotExist=true` pour MySQL).
+- Exposition de `health,info,gateway` avec `management.endpoint.gateway.access: unrestricted` sur `Gateway-Service`.
+- Configuration de **`prometheus.yml`** à la racine (`metrics_path: "/actuator/prometheus"` pour `calculstatistique-service:8083` et `calculatrice-service:8084` sur le réseau Docker, et `localhost` en commentaire pour le mode local).
+- **Grafana (`http://localhost:3000`)** : ajout de la source de données Prometheus (`http://prometheus:9090`) et création d'un dashboard avec les 3 requêtes PromQL :
+  - **Disponibilité des microservices** : `up`
+  - **Mémoire JVM utilisée** : `jvm_memory_used_bytes`
+  - **Threads JVM actifs** : `jvm_threads_live_threads`
+
+## 4. Tests et Vérifications
+- **Eureka** : `http://localhost:8761` (enregistrement des microservices validé).
+- **Calculatrice (direct & via Gateway)** : `http://localhost:8084/api/calcul/somme?a=10&b=20` et `http://localhost:8181/calculatrice-service/api/calcul/somme?a=10&b=20`.
+- **Statistique (direct & via Gateway)** : `http://localhost:8083/api/stats/moyenne?a=10&b=20` et `http://localhost:8181/calculstatistique-service/api/stats/moyenne?a=10&b=20`.
+- **Actuator & Routes Gateway** : `/actuator/health` (**UP**), `/actuator/info`, `/actuator/prometheus` et `/actuator/gateway/routes` (**HTTP 200**).
+- **Prometheus Targets** : `http://localhost:9091/targets` (cibles **UP**).
+
+## 5. Pipeline CI/CD (GitHub Actions)
+- **`.github/workflows/ci.yml`** : setup JDK 17 → `mvn clean package -DskipTests` sur les 4 services → `docker build` des 4 images → validation `docker compose config`. **Statut : ✅ validé sur GitHub (`main`).**
+- **`.github/workflows/docker-publish.yml`** : build Maven + build Docker, avec vérification sécurisée des secrets `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` via `env:` dans un step shell.
 
 # Architecture Microservices et Préparation du Pipeline DevOps
 ## Objectif
