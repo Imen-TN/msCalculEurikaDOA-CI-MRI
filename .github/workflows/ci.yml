@@ -1,0 +1,48 @@
+name: CI Build and Docker Images
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+jobs:
+  build-and-docker:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: "temurin"
+          cache: "maven"
+
+      - name: Build Eureka-Service
+        working-directory: ./Eureka-Service
+        run: mvn clean package -DskipTests
+
+      - name: Build Caculatrice-Service
+        working-directory: ./Caculatrice-Service
+        run: mvn clean package -DskipTests
+
+      - name: Build CalculStatistique-Service
+        working-directory: ./CalculStatistique-Service
+        run: mvn clean package -DskipTests
+
+      - name: Build Gateway-Service
+        working-directory: ./Gateway-Service
+        run: mvn clean package -DskipTests
+
+      - name: Build Docker images
+        run: |
+          docker build -t eureka-service ./Eureka-Service
+          docker build -t calculatrice-service ./Caculatrice-Service
+          docker build -t calculstatistique-service ./CalculStatistique-Service
+          docker build -t gateway-service ./Gateway-Service
+
+      - name: Validate docker-compose.yml
+        run: docker compose config
