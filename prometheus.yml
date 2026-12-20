@@ -1,0 +1,20 @@
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]
+        # En mode local Windows (hors Docker) : ["localhost:9091"]
+
+  - job_name: "statistique-service"
+    metrics_path: "/actuator/prometheus"
+    static_configs:
+      - targets: ["calculstatistique-service:8083"]
+        # En mode local Windows (hors Docker) : ["localhost:8083"]
+
+  - job_name: "calculatrice-service"
+    metrics_path: "/actuator/prometheus"
+    static_configs:
+      - targets: ["calculatrice-service:8084"]
+        # En mode local Windows (hors Docker) : ["localhost:8084"]
